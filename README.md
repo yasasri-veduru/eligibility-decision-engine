@@ -1,5 +1,7 @@
 # Eligibility Decision Engine
 
+[![Java CI](https://github.com/yasasri-veduru/eligibility-decision-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/yasasri-veduru/eligibility-decision-engine/actions/workflows/ci.yml)
+
 A configurable Java-based eligibility evaluation system that determines whether an applicant qualifies for scholarships or government schemes using policy rules defined in JSON configuration files.
 
 ## Problem Statement
@@ -75,6 +77,112 @@ Converts JSON rule configurations into executable rule objects using a registry-
 
 Evaluates configured rules, collects execution traces and produces the final decision using a decision strategy.
 
+### UML Class Diagrams
+
+The following diagrams illustrate the main class relationships in the implemented architecture.
+
+#### 1. Rules
+
+This diagram shows the `Rule` abstraction, its four built-in leaf rules, composite rules, the `NamedRule` decorator and the custom `XorRule`.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class Rule {
+        <<interface>>
+        +evaluate(Applicant) boolean
+        +evaluateOutcome(Applicant) RuleOutcome
+        +getRuleName() String
+    }
+
+    class IncomeBelowRule
+    class MinimumMarksRule
+    class AgeBetweenRule
+    class CategoryRule
+
+    class AndRule {
+        -List~Rule~ rules
+    }
+
+    class OrRule {
+        -List~Rule~ rules
+    }
+
+    class NotRule {
+        -Rule rule
+    }
+
+    class NamedRule {
+        -String name
+        -Rule delegate
+    }
+
+    class XorRule {
+        -List~Rule~ rules
+    }
+
+    Rule <|.. IncomeBelowRule
+    Rule <|.. MinimumMarksRule
+    Rule <|.. AgeBetweenRule
+    Rule <|.. CategoryRule
+    Rule <|.. AndRule
+    Rule <|.. OrRule
+    Rule <|.. NotRule
+    Rule <|.. NamedRule
+    Rule <|.. XorRule
+
+    AndRule o-- "2..*" Rule : evaluates
+    OrRule o-- "2..*" Rule : evaluates
+    NotRule o-- "1" Rule : evaluates
+    NamedRule o-- "1" Rule : decorates
+    XorRule o-- "2..*" Rule : evaluates
+```
+
+#### 2. Policy and Evaluation Flow
+
+This diagram shows how policy configuration moves through loading, validation, linting, rule construction and evaluation. It also shows the decision strategy used by the engine.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class PolicyLoader
+    class PolicyValidator
+    class PolicyLinter
+    class PolicyRuleBuilder
+    class RuleFactory
+    class RuleEngine
+    class DecisionStrategy {
+        <<interface>>
+        +decide(...)
+    }
+
+    class SchemePolicy
+    class RuleConfig
+    class Applicant
+    class EvaluationResult
+    class AllMustPassStrategy
+
+    PolicyLoader ..> SchemePolicy : loads
+    PolicyValidator ..> SchemePolicy : validates
+    PolicyLinter ..> SchemePolicy : lints
+
+    PolicyRuleBuilder ..> SchemePolicy : reads
+    PolicyRuleBuilder ..> RuleConfig : processes
+    PolicyRuleBuilder --> RuleFactory : uses
+
+    RuleFactory ..> RuleConfig : reads
+    RuleFactory ..> Rule : creates
+
+    RuleEngine ..> Applicant : evaluates
+    RuleEngine ..> Rule : executes
+    RuleEngine ..> DecisionStrategy : delegates decision to
+    RuleEngine --> EvaluationResult : produces
+
+    AllMustPassStrategy ..|> DecisionStrategy : implements
+```
+
 ## Design Patterns
 
 | Pattern | Application |
@@ -109,10 +217,17 @@ eligibility-decision-engine/
 │   │
 │   └── test/
 │       └── java/com/eligibility/
+|           ├── config/
+│           ├── engine/
+│           ├── factory/
+│           ├── model/
+│           └── rules
+│   
 │
 ├── pom.xml
 ├── mvnw
 ├── mvnw.cmd
+├── DESIGN.md
 └── README.md
 ```
 
