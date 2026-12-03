@@ -1,3 +1,4 @@
+
 package com.eligibility.rules;
 
 import com.eligibility.model.Applicant;
@@ -41,7 +42,22 @@ public class AgeBetweenRule implements Rule {
 
     @Override
     public String getFailureMessage() {
-        return "Applicant age must be between " +
-               minimumAge + " and " + maximumAge + " years";
+        return "Applicant age must be between "
+            + minimumAge + " and " + maximumAge + " years";
+    }
+
+    @Override
+    public String explainFailure(Applicant applicant) {
+
+        if (applicant == null) {
+            throw new IllegalArgumentException(
+                "Applicant cannot be null"
+            );
+        }
+
+        return "Applicant age "
+            + applicant.getAge()
+            + " is outside the allowed range "
+            + minimumAge + "-" + maximumAge;
     }
 }

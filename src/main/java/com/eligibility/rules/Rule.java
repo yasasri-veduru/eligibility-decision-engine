@@ -11,6 +11,10 @@ public interface Rule {
 
     String getFailureMessage();
 
+    default String explainFailure(Applicant applicant) {
+        return getFailureMessage();
+    }
+
     default RuleOutcome evaluateOutcome(Applicant applicant) {
 
         return evaluate(applicant)
@@ -22,14 +26,15 @@ public interface Rule {
         return "Manual verification required: " + getRuleName();
     }
 
-   default String getRuleName() {
+    default String getRuleName() {
 
-    String simpleName = getClass().getSimpleName();
+        String simpleName = getClass().getSimpleName();
 
-    return simpleName.isBlank()
-        ? getClass().getName()
-        : simpleName;
-}
+        return simpleName.isBlank()
+            ? getClass().getName()
+            : simpleName;
+    }
+
     default String getSuccessMessage() {
         return "Condition satisfied: " + getRuleName();
     }
@@ -40,7 +45,7 @@ public interface Rule {
 
         String message = switch (outcome) {
             case PASSED -> getSuccessMessage();
-            case FAILED -> getFailureMessage();
+            case FAILED -> explainFailure(applicant);
             case NEEDS_REVIEW -> getReviewMessage();
         };
 

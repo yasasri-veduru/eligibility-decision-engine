@@ -50,6 +50,11 @@ public class NamedRule implements Rule {
     }
 
     @Override
+    public String explainFailure(Applicant applicant) {
+        return delegate.explainFailure(applicant);
+    }
+
+    @Override
     public String getReviewMessage() {
         return delegate.getReviewMessage();
     }
@@ -69,31 +74,27 @@ public class NamedRule implements Rule {
             evaluation.getTraces()
         );
 
-        RuleTrace namedTrace = new RuleTrace(
-            name,
-            evaluation.getOutcome(),
-            evaluation.getMessage()
-        );
+        boolean isLeaf = traces.size() <= 1;
 
-        if (traces.isEmpty()) {
-            traces.add(namedTrace);
-        } else {
-            // Replace the delegate's root trace with the policy name.
-            traces.set(
-                traces.size() - 1,
-                namedTrace
-            );
-        }
-
-        String message = evaluation.getOutcome() == RuleOutcome.PASSED
+        String message = (
+            isLeaf && evaluation.getOutcome() == RuleOutcome.PASSED
+        )
             ? getSuccessMessage()
             : evaluation.getMessage();
 
-        // Keep the root trace message consistent with the returned result.
-        traces.set(
-            traces.size() - 1,
-            new RuleTrace(name, evaluation.getOutcome(), message)
+        RuleTrace root = new RuleTrace(
+            name,
+            evaluation.getOutcome(),
+            message,
+            0
         );
+
+        if (traces.isEmpty()) {
+            traces.add(root);
+        } else {
+            // Rename the root without replacing any child traces.
+            traces.set(0, root);
+        }
 
         return new RuleEvaluation(
             evaluation.getOutcome(),

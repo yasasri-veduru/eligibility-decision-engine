@@ -63,8 +63,6 @@ public class RuleEngine {
         List<RuleResult> ruleResults = new ArrayList<>();
         List<RuleResult> auditLog = new ArrayList<>();
 
-        int executionOrder = 1;
-
         for (Rule rule : rules) {
 
             RuleEvaluation evaluation =
@@ -72,40 +70,37 @@ public class RuleEngine {
 
             LocalDateTime evaluatedAt = LocalDateTime.now();
 
-            // Preserve the top-level result for decision-making.
             ruleResults.add(new RuleResult(
                 rule.getRuleName(),
                 evaluation.getOutcome(),
                 evaluation.getMessage(),
-                executionOrder,
+                ruleResults.size() + 1,
                 evaluatedAt
             ));
 
-            // Record every actual execution in the audit log.
             for (RuleTrace trace : evaluation.getTraces()) {
 
                 auditLog.add(new RuleResult(
                     trace.getRuleName(),
                     trace.getOutcome(),
                     trace.getMessage(),
-                    executionOrder,
-                    evaluatedAt
+                    auditLog.size() + 1,
+                    evaluatedAt,
+                    trace.getDepth()
                 ));
-
-                executionOrder++;
             }
 
             // Fallback for custom rules that provide no traces.
             if (evaluation.getTraces().isEmpty()) {
+
                 auditLog.add(new RuleResult(
                     rule.getRuleName(),
                     evaluation.getOutcome(),
                     evaluation.getMessage(),
-                    executionOrder,
-                    evaluatedAt
+                    auditLog.size() + 1,
+                    evaluatedAt,
+                    0
                 ));
-
-                executionOrder++;
             }
         }
 

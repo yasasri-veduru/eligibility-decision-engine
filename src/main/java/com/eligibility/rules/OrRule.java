@@ -78,46 +78,51 @@ public class OrRule implements Rule {
             );
         }
 
+        List<RuleTrace> childTraces = new ArrayList<>();
         List<String> failureMessages = new ArrayList<>();
         List<String> reviewMessages = new ArrayList<>();
-        List<RuleTrace> traces = new ArrayList<>();
+
+        RuleOutcome finalOutcome = RuleOutcome.FAILED;
+        String finalMessage = getFailureMessage();
 
         for (Rule rule : rules) {
 
             RuleEvaluation evaluation =
                 rule.evaluateDetailed(applicant);
 
-            // Preserve the actual execution history.
+            // Add child traces one level deeper.
             if (evaluation.getTraces().isEmpty()) {
 
-                traces.add(new RuleTrace(
+                childTraces.add(new RuleTrace(
                     rule.getRuleName(),
                     evaluation.getOutcome(),
-                    evaluation.getMessage()
+                    evaluation.getMessage(),
+                    1
                 ));
 
             } else {
 
-                traces.addAll(evaluation.getTraces());
+                for (RuleTrace trace : evaluation.getTraces()) {
+
+                    childTraces.add(new RuleTrace(
+                        trace.getRuleName(),
+                        trace.getOutcome(),
+                        trace.getMessage(),
+                        trace.getDepth() + 1
+                    ));
+                }
             }
 
             switch (evaluation.getOutcome()) {
 
                 case PASSED -> {
 
-                    String message = evaluation.getMessage();
+                    finalOutcome = RuleOutcome.PASSED;
+                    finalMessage = "OR satisfied by "
+                        + rule.getRuleName();
 
-                    traces.add(new RuleTrace(
-                        getRuleName(),
-                        RuleOutcome.PASSED,
-                        message
-                    ));
-
-                    return new RuleEvaluation(
-                        RuleOutcome.PASSED,
-                        message,
-                        traces
-                    );
+                    // One passing condition is sufficient.
+                    break;
                 }
 
                 case FAILED ->
@@ -126,30 +131,47 @@ public class OrRule implements Rule {
                 case NEEDS_REVIEW ->
                     reviewMessages.add(evaluation.getMessage());
             }
+
+            if (finalOutcome == RuleOutcome.PASSED) {
+                break;
+            }
         }
 
-        RuleOutcome finalOutcome;
-        String finalMessage;
+        if (finalOutcome != RuleOutcome.PASSED) {
 
-        if (!reviewMessages.isEmpty()) {
+            if (!reviewMessages.isEmpty()) {
 
-            List<String> messages = new ArrayList<>(failureMessages);
-            messages.addAll(reviewMessages);
+                finalOutcome = RuleOutcome.NEEDS_REVIEW;
 
-            finalOutcome = RuleOutcome.NEEDS_REVIEW;
-            finalMessage = String.join("; ", messages);
+                List<String> messages =
+                    new ArrayList<>(failureMessages);
 
-        } else {
+                messages.addAll(reviewMessages);
 
-            finalOutcome = RuleOutcome.FAILED;
-            finalMessage = String.join("; ", failureMessages);
+                finalMessage = String.join("; ", messages);
+
+            } else {
+
+                finalOutcome = RuleOutcome.FAILED;
+
+                finalMessage = failureMessages.isEmpty()
+                    ? getFailureMessage()
+                    : "None satisfied: "
+                        + String.join("; ", failureMessages);
+            }
         }
+
+        // Parent appears before its children.
+        List<RuleTrace> traces = new ArrayList<>();
 
         traces.add(new RuleTrace(
             getRuleName(),
             finalOutcome,
-            finalMessage
+            finalMessage,
+            0
         ));
+
+        traces.addAll(childTraces);
 
         return new RuleEvaluation(
             finalOutcome,
@@ -166,5 +188,10 @@ public class OrRule implements Rule {
     @Override
     public String getReviewMessage() {
         return "Manual verification required";
+    }
+
+    @Override
+    public String getSuccessMessage() {
+        return "At least one condition satisfied.";
     }
 }

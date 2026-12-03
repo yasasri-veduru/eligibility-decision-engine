@@ -23,7 +23,7 @@ public class PolicyRuleBuilder {
         }
 
         this.ruleFactory = ruleFactory;
-        this.policyValidator = new PolicyValidator();
+        this.policyValidator = new PolicyValidator(ruleFactory);
     }
 
     public List<Rule> buildRules(SchemePolicy policy) {

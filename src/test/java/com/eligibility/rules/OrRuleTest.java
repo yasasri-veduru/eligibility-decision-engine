@@ -124,7 +124,7 @@ public class OrRuleTest {
         );
     }
 
-    // 3. Failure message test
+    // 3. Failure message tests
 
     @Test
     void shouldReturnCorrectFailureMessage() {
@@ -136,6 +136,33 @@ public class OrRuleTest {
         assertEquals(
             "None of the configured conditions were satisfied.",
             rule.getFailureMessage()
+        );
+    }
+
+    @Test
+    void shouldIncludeAllChildFailureMessagesWhenAllRulesFail() {
+
+        OrRule rule = new OrRule(List.of(
+            new IncomeBelowRule(600000),
+            new MinimumMarksRule(75.0)
+        ));
+
+        Applicant applicant = createApplicant(800000, 60.0, 21);
+
+        RuleEvaluation evaluation = rule.evaluateDetailed(applicant);
+
+        assertEquals(RuleOutcome.FAILED, evaluation.getOutcome());
+
+        assertTrue(
+            evaluation.getMessage().contains(
+                "Annual family income INR 800000"
+            )
+        );
+
+        assertTrue(
+            evaluation.getMessage().contains(
+                "Academic percentage 60.0%"
+            )
         );
     }
 

@@ -1,0 +1,30 @@
+
+{
+  "schemeName": "Merit Scholarship (Relaxed)",
+  "policyVersion": "2.0",
+  "rules": [
+    {
+      "type": "OR",
+      "children": [
+        {
+          "type": "INCOME_BELOW",
+          "parameters": {
+            "limit": 600000
+          }
+        },
+        {
+          "type": "CATEGORY",
+          "parameters": {
+            "allowed": ["SC", "ST"]
+          }
+        }
+      ]
+    },
+    {
+      "type": "MINIMUM_MARKS",
+      "parameters": {
+        "minimum": 75
+      }
+    }
+  ]
+}

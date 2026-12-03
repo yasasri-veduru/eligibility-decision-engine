@@ -12,6 +12,7 @@ public class RuleResult {
     private final String message;
     private final int executionOrder;
     private final LocalDateTime evaluatedAt;
+    private final int depth;
 
     // Backward-compatible constructor
     public RuleResult(String ruleName, boolean passed, String message) {
@@ -20,7 +21,8 @@ public class RuleResult {
             passed ? RuleOutcome.PASSED : RuleOutcome.FAILED,
             message,
             1,
-            LocalDateTime.now()
+            LocalDateTime.now(),
+            0
         );
     }
 
@@ -37,7 +39,8 @@ public class RuleResult {
             passed ? RuleOutcome.PASSED : RuleOutcome.FAILED,
             message,
             executionOrder,
-            evaluatedAt
+            evaluatedAt,
+            0
         );
     }
 
@@ -48,6 +51,25 @@ public class RuleResult {
         String message,
         int executionOrder,
         LocalDateTime evaluatedAt
+    ) {
+        this(
+            ruleName,
+            outcome,
+            message,
+            executionOrder,
+            evaluatedAt,
+            0
+        );
+    }
+
+    // Constructor with nesting depth
+    public RuleResult(
+        String ruleName,
+        RuleOutcome outcome,
+        String message,
+        int executionOrder,
+        LocalDateTime evaluatedAt,
+        int depth
     ) {
 
         if (ruleName == null || ruleName.isBlank()) {
@@ -80,11 +102,18 @@ public class RuleResult {
             );
         }
 
+        if (depth < 0) {
+            throw new IllegalArgumentException(
+                "Depth cannot be negative"
+            );
+        }
+
         this.ruleName = ruleName;
         this.outcome = outcome;
         this.message = message;
         this.executionOrder = executionOrder;
         this.evaluatedAt = evaluatedAt;
+        this.depth = depth;
     }
 
     public String getRuleName() {
@@ -109,5 +138,9 @@ public class RuleResult {
 
     public LocalDateTime getEvaluatedAt() {
         return evaluatedAt;
+    }
+
+    public int getDepth() {
+        return depth;
     }
 }

@@ -6,11 +6,22 @@ public class RuleTrace {
     private final String ruleName;
     private final RuleOutcome outcome;
     private final String message;
+    private final int depth;
 
+    // Retain the existing constructor for compatibility.
     public RuleTrace(
         String ruleName,
         RuleOutcome outcome,
         String message
+    ) {
+        this(ruleName, outcome, message, 0);
+    }
+
+    public RuleTrace(
+        String ruleName,
+        RuleOutcome outcome,
+        String message,
+        int depth
     ) {
 
         if (ruleName == null || ruleName.isBlank()) {
@@ -31,9 +42,16 @@ public class RuleTrace {
             );
         }
 
+        if (depth < 0) {
+            throw new IllegalArgumentException(
+                "Depth cannot be negative"
+            );
+        }
+
         this.ruleName = ruleName;
         this.outcome = outcome;
         this.message = message;
+        this.depth = depth;
     }
 
     public String getRuleName() {
@@ -46,5 +64,9 @@ public class RuleTrace {
 
     public String getMessage() {
         return message;
+    }
+
+    public int getDepth() {
+        return depth;
     }
 }

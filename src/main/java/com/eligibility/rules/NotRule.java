@@ -63,16 +63,28 @@ public class NotRule implements Rule {
         RuleEvaluation childEvaluation =
             rule.evaluateDetailed(applicant);
 
-        List<RuleTrace> traces = new ArrayList<>(
-            childEvaluation.getTraces()
-        );
+        List<RuleTrace> childTraces = new ArrayList<>();
 
-        if (traces.isEmpty()) {
-            traces.add(new RuleTrace(
+        if (childEvaluation.getTraces().isEmpty()) {
+
+            childTraces.add(new RuleTrace(
                 rule.getRuleName(),
                 childEvaluation.getOutcome(),
-                childEvaluation.getMessage()
+                childEvaluation.getMessage(),
+                1
             ));
+
+        } else {
+
+            for (RuleTrace trace : childEvaluation.getTraces()) {
+
+                childTraces.add(new RuleTrace(
+                    trace.getRuleName(),
+                    trace.getOutcome(),
+                    trace.getMessage(),
+                    trace.getDepth() + 1
+                ));
+            }
         }
 
         RuleOutcome finalOutcome;
@@ -83,15 +95,17 @@ public class NotRule implements Rule {
             case PASSED -> {
                 finalOutcome = RuleOutcome.FAILED;
                 finalMessage =
-                    "Negated condition was satisfied: "
-                    + childEvaluation.getMessage();
+                    "NOT failed because "
+                    + rule.getRuleName()
+                    + " passed.";
             }
 
             case FAILED -> {
                 finalOutcome = RuleOutcome.PASSED;
                 finalMessage =
-                    "Negated condition passed: "
-                    + childEvaluation.getMessage();
+                    "NOT satisfied because "
+                    + rule.getRuleName()
+                    + " failed.";
             }
 
             case NEEDS_REVIEW -> {
@@ -104,11 +118,17 @@ public class NotRule implements Rule {
             );
         }
 
+        List<RuleTrace> traces = new ArrayList<>();
+
+        // Parent appears before its child.
         traces.add(new RuleTrace(
             getRuleName(),
             finalOutcome,
-            finalMessage
+            finalMessage,
+            0
         ));
+
+        traces.addAll(childTraces);
 
         return new RuleEvaluation(
             finalOutcome,
@@ -125,5 +145,10 @@ public class NotRule implements Rule {
     @Override
     public String getReviewMessage() {
         return rule.getReviewMessage();
+    }
+
+    @Override
+    public String getSuccessMessage() {
+        return "Negated condition satisfied.";
     }
 }

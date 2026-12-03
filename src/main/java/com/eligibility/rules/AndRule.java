@@ -81,25 +81,33 @@ public class AndRule implements Rule {
 
         List<String> failureMessages = new ArrayList<>();
         List<String> reviewMessages = new ArrayList<>();
-        List<RuleTrace> traces = new ArrayList<>();
+        List<RuleTrace> childTraces = new ArrayList<>();
 
         for (Rule rule : rules) {
 
             RuleEvaluation evaluation =
                 rule.evaluateDetailed(applicant);
 
-            // Preserve nested execution traces.
             if (evaluation.getTraces().isEmpty()) {
 
-                traces.add(new RuleTrace(
+                childTraces.add(new RuleTrace(
                     rule.getRuleName(),
                     evaluation.getOutcome(),
-                    evaluation.getMessage()
+                    evaluation.getMessage(),
+                    1
                 ));
 
             } else {
 
-                traces.addAll(evaluation.getTraces());
+                for (RuleTrace trace : evaluation.getTraces()) {
+
+                    childTraces.add(new RuleTrace(
+                        trace.getRuleName(),
+                        trace.getOutcome(),
+                        trace.getMessage(),
+                        trace.getDepth() + 1
+                    ));
+                }
             }
 
             switch (evaluation.getOutcome()) {
@@ -111,8 +119,9 @@ public class AndRule implements Rule {
                     reviewMessages.add(evaluation.getMessage());
 
                 case PASSED -> {
-                    // No explanation needed for a passed condition.
+                    // Passed evaluations do not contribute a message.
                 }
+
             }
         }
 
@@ -132,15 +141,21 @@ public class AndRule implements Rule {
         } else {
 
             finalOutcome = RuleOutcome.PASSED;
-            finalMessage = "All conditions satisfied.";
+            finalMessage = "All " + rules.size()
+                + " conditions satisfied.";
         }
 
-        // Record the final outcome of this AND composite.
+        List<RuleTrace> traces = new ArrayList<>();
+
+        // Parent appears before its children.
         traces.add(new RuleTrace(
             getRuleName(),
             finalOutcome,
-            finalMessage
+            finalMessage,
+            0
         ));
+
+        traces.addAll(childTraces);
 
         return new RuleEvaluation(
             finalOutcome,
@@ -161,5 +176,10 @@ public class AndRule implements Rule {
     @Override
     public String getReviewMessage() {
         return "Manual verification required";
+    }
+
+    @Override
+    public String getSuccessMessage() {
+        return "All " + rules.size() + " conditions satisfied.";
     }
 }

@@ -1,6 +1,9 @@
 
 package com.eligibility;
 
+import com.eligibility.config.PolicyLintFinding;
+import com.eligibility.config.PolicyLintSeverity;
+import com.eligibility.config.PolicyLinter;
 import com.eligibility.config.PolicyLoader;
 import com.eligibility.config.SchemePolicy;
 import com.eligibility.engine.AllMustPassStrategy;
@@ -12,19 +15,71 @@ import com.eligibility.factory.PolicyRuleBuilder;
 import com.eligibility.factory.RuleFactory;
 import com.eligibility.model.Applicant;
 import com.eligibility.model.Decision;
+import com.eligibility.rules.RuleOutcome;
 
 import java.io.IOException;
+import java.util.List;
 
 public class Main {
 
+    private static final String DEFAULT_POLICY =
+        "schemes/merit-scholarship.json";
+
     public static void main(String[] args) {
+
+        String policyPath = args.length > 0 && !args[0].isBlank()
+            ? args[0]
+            : DEFAULT_POLICY;
 
         try {
             PolicyLoader policyLoader = new PolicyLoader();
 
-            SchemePolicy policy = policyLoader.load(
-                "schemes/merit-scholarship.json"
-            );
+            SchemePolicy policy = policyLoader.load(policyPath);
+
+            // Run semantic policy checks before building rules.
+            PolicyLinter policyLinter = new PolicyLinter();
+
+            List<PolicyLintFinding> findings =
+                policyLinter.lint(policy);
+
+            if (!findings.isEmpty()) {
+                System.out.println("--------------------------------");
+                System.out.println("POLICY LINT RESULTS");
+                System.out.println("--------------------------------");
+
+                for (PolicyLintFinding finding : findings) {
+
+                    String severity =
+                        finding.severity() == PolicyLintSeverity.ERROR
+                            ? "[ERROR]"
+                            : "[WARNING]";
+
+                    System.out.println(
+                        severity + " " + finding.ruleType()
+                    );
+
+                    System.out.println("  " + finding.message());
+                }
+
+                System.out.println("--------------------------------");
+            } else {
+                System.out.println(
+                    "Policy linting passed. No findings."
+                );
+            }
+
+            // Stop if the policy contains any semantic errors.
+            boolean hasErrors = findings.stream()
+                .anyMatch(finding ->
+                    finding.severity() == PolicyLintSeverity.ERROR
+                );
+
+            if (hasErrors) {
+                System.err.println(
+                    "Policy contains errors. Eligibility evaluation stopped."
+                );
+                return;
+            }
 
             RuleFactory ruleFactory = new RuleFactory();
 
@@ -76,19 +131,23 @@ public class Main {
 
             for (RuleResult result : evaluationResult.getAuditLog()) {
 
+                String indentation = "  ".repeat(result.getDepth());
+
+                String status = result.getOutcome() == RuleOutcome.PASSED
+                    ? "[PASS]"
+                    : result.getOutcome() == RuleOutcome.FAILED
+                        ? "[FAIL]"
+                        : "[REVIEW]";
+
                 System.out.println(
-                    "[" + result.getExecutionOrder() + "] "
+                    indentation
+                    + "[" + result.getExecutionOrder() + "] "
+                    + status + " "
                     + result.getRuleName()
                 );
 
                 System.out.println(
-                    "    Status: " + result.getOutcome()
-                );
-
-                System.out.println("    Message: " + result.getMessage());
-
-                System.out.println(
-                    "    Evaluated At: " + result.getEvaluatedAt()
+                    indentation + "  " + result.getMessage()
                 );
             }
 

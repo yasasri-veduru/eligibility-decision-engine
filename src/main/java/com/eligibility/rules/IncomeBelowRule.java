@@ -1,3 +1,4 @@
+
 package com.eligibility.rules;
 
 import com.eligibility.model.Applicant;
@@ -32,5 +33,20 @@ public class IncomeBelowRule implements Rule {
     @Override
     public String getFailureMessage() {
         return "Annual family income must be below INR" + incomeLimit;
+    }
+
+    @Override
+    public String explainFailure(Applicant applicant) {
+
+        if (applicant == null) {
+            throw new IllegalArgumentException(
+                "Applicant cannot be null"
+            );
+        }
+
+        return "Annual family income INR "
+            + applicant.getAnnualFamilyIncome()
+            + " is not below the limit of INR "
+            + incomeLimit;
     }
 }

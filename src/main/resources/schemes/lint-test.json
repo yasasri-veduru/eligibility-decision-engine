@@ -1,0 +1,33 @@
+
+{
+  "schemeName": "Lint Test Scholarship",
+  "policyVersion": "1.0",
+  "rules": [
+    {
+      "type": "AGE_BETWEEN",
+      "parameters": {
+        "minimum": 18,
+        "maximum": 20
+      }
+    },
+    {
+      "type": "AGE_BETWEEN",
+      "parameters": {
+        "minimum": 30,
+        "maximum": 40
+      }
+    },
+    {
+      "type": "INCOME_BELOW",
+      "parameters": {
+        "limit": 600000
+      }
+    },
+    {
+      "type": "INCOME_BELOW",
+      "parameters": {
+        "limit": 600000
+      }
+    }
+  ]
+}

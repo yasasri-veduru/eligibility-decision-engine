@@ -1,3 +1,4 @@
+
 package com.eligibility.rules;
 
 import com.eligibility.model.Applicant;
@@ -32,7 +33,22 @@ public class MinimumMarksRule implements Rule {
 
     @Override
     public String getFailureMessage() {
-        return "Academic percentage must be at least " +
-               minimumPercentage + "%";
+        return "Academic percentage must be at least "
+            + minimumPercentage + "%";
+    }
+
+    @Override
+    public String explainFailure(Applicant applicant) {
+
+        if (applicant == null) {
+            throw new IllegalArgumentException(
+                "Applicant cannot be null"
+            );
+        }
+
+        return "Academic percentage "
+            + applicant.getAcademicPercentage()
+            + "% is below the required "
+            + minimumPercentage + "%";
     }
 }

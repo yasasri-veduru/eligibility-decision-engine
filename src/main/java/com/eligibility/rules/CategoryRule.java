@@ -1,7 +1,11 @@
+
 package com.eligibility.rules;
 
 import com.eligibility.model.Applicant;
+
+import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class CategoryRule implements Rule {
 
@@ -22,7 +26,9 @@ public class CategoryRule implements Rule {
             );
         }
 
-        this.allowedCategories = Set.copyOf(allowedCategories);
+        this.allowedCategories = allowedCategories.stream()
+            .map(category -> category.trim().toUpperCase(Locale.ROOT))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -34,12 +40,35 @@ public class CategoryRule implements Rule {
             );
         }
 
-        return allowedCategories.contains(applicant.getCategory());
+        String applicantCategory = applicant.getCategory();
+
+        if (applicantCategory == null || applicantCategory.isBlank()) {
+            return false;
+        }
+
+        return allowedCategories.contains(
+            applicantCategory.trim().toUpperCase(Locale.ROOT)
+        );
     }
 
     @Override
     public String getFailureMessage() {
         return "Applicant category is not among the permitted categories: "
-                + allowedCategories;
+            + allowedCategories;
+    }
+
+    @Override
+    public String explainFailure(Applicant applicant) {
+
+        if (applicant == null) {
+            throw new IllegalArgumentException(
+                "Applicant cannot be null"
+            );
+        }
+
+        return "Category "
+            + applicant.getCategory()
+            + " is not among the permitted categories: "
+            + allowedCategories;
     }
 }

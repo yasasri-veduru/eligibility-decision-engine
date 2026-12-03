@@ -338,11 +338,11 @@ public class RuleEngineTest {
         assertEquals(RuleOutcome.FAILED, ruleResult.getOutcome());
 
         assertTrue(ruleResult.getMessage().contains(
-            "Annual family income must be below INR600000"
+            "Annual family income INR 800000 is not below the limit of INR 600000"
         ));
 
         assertTrue(ruleResult.getMessage().contains(
-            "Academic percentage must be at least 75.0%"
+            "Academic percentage 60.0% is below the required 75.0%"
         ));
     }
 
@@ -472,7 +472,7 @@ public class RuleEngineTest {
         assertEquals("v1.0", decision.getPolicyVersion());
 
         assertTrue(decision.getReasons().contains(
-            "Annual family income must be below INR600000"
+            "Annual family income INR 800000 is not below the limit of INR 600000"
         ));
     }
 
@@ -498,98 +498,116 @@ public class RuleEngineTest {
         );
     }
 
-    @Test
-    void shouldRecordNestedCompositeRulesInAuditLog() {
+    
+@Test
+void shouldRecordNestedCompositeRulesInAuditLog() {
 
-        Rule nestedRule = new AndRule(
-            List.of(
-                new IncomeBelowRule(600000),
-                new OrRule(
-                    List.of(
-                        new MinimumMarksRule(90),
-                        new CategoryRule(
-                            java.util.Set.of("SC", "ST")
-                        )
+    Rule nestedRule = new AndRule(
+        List.of(
+            new IncomeBelowRule(600000),
+            new OrRule(
+                List.of(
+                    new MinimumMarksRule(90),
+                    new CategoryRule(
+                        java.util.Set.of("SC", "ST")
                     )
                 )
             )
-        );
+        )
+    );
 
-        RuleEngine engine = new RuleEngine(
-            List.of(nestedRule),
-            new AllMustPassStrategy(),
-            "v1.0"
-        );
+    RuleEngine engine = new RuleEngine(
+        List.of(nestedRule),
+        new AllMustPassStrategy(),
+        "v1.0"
+    );
 
-        EvaluationResult result =
-            engine.evaluate(createApplicant(400000, 80, 21));
+    EvaluationResult result =
+        engine.evaluate(createApplicant(400000, 80, 21));
 
-        List<RuleResult> auditLog = result.getAuditLog();
+    List<RuleResult> auditLog = result.getAuditLog();
 
-        assertEquals(1, result.getRuleResults().size());
-        assertEquals(5, auditLog.size());
+    assertEquals(1, result.getRuleResults().size());
+    assertEquals(5, auditLog.size());
 
-        assertEquals(
-            List.of(
-                "IncomeBelowRule",
-                "MinimumMarksRule",
-                "CategoryRule",
-                "OrRule",
-                "AndRule"
-            ),
-            auditLog.stream()
-                .map(RuleResult::getRuleName)
-                .toList()
-        );
-
-        assertEquals(
-            RuleOutcome.PASSED,
-            auditLog.get(4).getOutcome()
-        );
-    }
-
-    @Test
-    void shouldNotRecordRulesSkippedByOrRuleShortCircuit() {
-
-        Rule nestedRule = new OrRule(
-            List.of(
-                new CategoryRule(
-                    java.util.Set.of("SC", "ST")
-                ),
-                new MinimumMarksRule(90)
-            )
-        );
-
-        RuleEngine engine = new RuleEngine(
-            List.of(nestedRule),
-            new AllMustPassStrategy(),
-            "v1.0"
-        );
-
-        EvaluationResult result =
-            engine.evaluate(createApplicant(400000, 80, 21));
-
-        List<RuleResult> auditLog = result.getAuditLog();
-
-        assertEquals(1, result.getRuleResults().size());
-        assertEquals(2, auditLog.size());
-
-        assertEquals(
-            "CategoryRule",
-            auditLog.get(0).getRuleName()
-        );
-
-        assertEquals(
+    assertEquals(
+        List.of(
+            "AndRule",
+            "IncomeBelowRule",
             "OrRule",
-            auditLog.get(1).getRuleName()
-        );
+            "MinimumMarksRule",
+            "CategoryRule"
+        ),
+        auditLog.stream()
+            .map(RuleResult::getRuleName)
+            .toList()
+    );
 
-        assertFalse(
-            auditLog.stream().anyMatch(
-                entry -> entry.getRuleName().equals("MinimumMarksRule")
-            )
-        );
-    }
+    assertEquals(
+        RuleOutcome.PASSED,
+        auditLog.get(0).getOutcome()
+    );
+
+    assertEquals(
+        RuleOutcome.PASSED,
+        auditLog.get(2).getOutcome()
+    );
+}
+
+
+    
+@Test
+void shouldNotRecordRulesSkippedByOrRuleShortCircuit() {
+
+    Rule nestedRule = new OrRule(
+        List.of(
+            new CategoryRule(
+                java.util.Set.of("SC", "ST")
+            ),
+            new MinimumMarksRule(90)
+        )
+    );
+
+    RuleEngine engine = new RuleEngine(
+        List.of(nestedRule),
+        new AllMustPassStrategy(),
+        "v1.0"
+    );
+
+    EvaluationResult result =
+        engine.evaluate(createApplicant(400000, 80, 21));
+
+    List<RuleResult> auditLog = result.getAuditLog();
+
+    assertEquals(1, result.getRuleResults().size());
+    assertEquals(2, auditLog.size());
+
+    assertEquals(
+        "OrRule",
+        auditLog.get(0).getRuleName()
+    );
+
+    assertEquals(
+        "CategoryRule",
+        auditLog.get(1).getRuleName()
+    );
+
+    assertEquals(
+        RuleOutcome.PASSED,
+        auditLog.get(0).getOutcome()
+    );
+
+    assertEquals(
+        RuleOutcome.PASSED,
+        auditLog.get(1).getOutcome()
+    );
+
+    assertFalse(
+        auditLog.stream().anyMatch(
+            entry -> entry.getRuleName().equals("MinimumMarksRule")
+        )
+    );
+}
 
     @Test
     void shouldMaintainSequentialAuditExecutionOrder() {

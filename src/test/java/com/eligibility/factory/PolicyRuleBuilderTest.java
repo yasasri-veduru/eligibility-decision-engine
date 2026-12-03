@@ -3,6 +3,11 @@ package com.eligibility.factory;
 
 import com.eligibility.config.RuleConfig;
 import com.eligibility.config.SchemePolicy;
+import com.eligibility.engine.AllMustPassStrategy;
+import com.eligibility.engine.EvaluationResult;
+import com.eligibility.engine.RuleEngine;
+import com.eligibility.engine.RuleResult;
+import com.eligibility.model.Applicant;
 import com.eligibility.rules.*;
 
 import org.junit.jupiter.api.Test;
@@ -45,6 +50,86 @@ public class PolicyRuleBuilderTest {
 
         assertInstanceOf(NamedRule.class, rules.get(2));
         assertEquals("AGE_BETWEEN", rules.get(2).getRuleName());
+    }
+
+    @Test
+    void shouldPreserveExactAuditOrderForNestedOrRule() {
+
+        RuleConfig orRule = new RuleConfig(
+            "OR",
+            Map.of(),
+            List.of(
+                new RuleConfig(
+                    "INCOME_BELOW",
+                    Map.of("limit", 600000)
+                ),
+                new RuleConfig(
+                    "CATEGORY",
+                    Map.of("allowed", List.of("SC", "ST"))
+                )
+            )
+        );
+
+        SchemePolicy policy = new SchemePolicy(
+            "Merit Scholarship",
+            "1.0",
+            List.of(orRule)
+        );
+
+        List<Rule> rules = builder.buildRules(policy);
+
+        Applicant applicant = new Applicant(
+            "SC Applicant",
+            "APP002",
+            21,
+            800000,
+            80.0,
+            "SC",
+            "GOVERNMENT",
+            "Andhra Pradesh",
+            "B.Tech"
+        );
+
+        RuleEngine engine = new RuleEngine(
+            rules,
+            new AllMustPassStrategy(),
+            policy.getPolicyVersion()
+        );
+
+        EvaluationResult result = engine.evaluate(applicant);
+
+        List<RuleResult> auditLog = result.getAuditLog();
+
+        assertEquals(3, auditLog.size());
+
+        assertEquals(
+            List.of("OR", "INCOME_BELOW", "CATEGORY"),
+            auditLog.stream()
+                .map(RuleResult::getRuleName)
+                .toList()
+        );
+
+        assertEquals(
+            List.of(1, 2, 3),
+            auditLog.stream()
+                .map(RuleResult::getExecutionOrder)
+                .toList()
+        );
+
+        assertEquals(
+            List.of(0, 1, 1),
+            auditLog.stream()
+                .map(RuleResult::getDepth)
+                .toList()
+        );
+
+        assertEquals(RuleOutcome.PASSED, auditLog.get(0).getOutcome());
+        assertEquals(RuleOutcome.FAILED, auditLog.get(1).getOutcome());
+        assertEquals(RuleOutcome.PASSED, auditLog.get(2).getOutcome());
+
+        assertTrue(
+            auditLog.get(0).getMessage().contains("OR satisfied by CATEGORY")
+        );
     }
 
     @Test
