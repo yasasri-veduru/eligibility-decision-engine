@@ -1,4 +1,3 @@
-
 package com.eligibility;
 
 import com.eligibility.model.Applicant;
@@ -536,5 +535,152 @@ class WhatIfVisitorTest {
 
             assertEquals(plan.size(), uniqueFields);
         }
+    }
+
+
+    private static Applicant boundTestApplicant(long income, double marks) {
+        return new Applicant(
+            "Test", "APP100", 20, income, marks,
+            "GENERAL", "PRIVATE", "Andhra Pradesh", "B.Tech"
+        );
+    }
+
+    @Test
+    void shouldKeepStricterUpperBoundForTwoIncomeLimits() {
+
+        AndRule rule = new AndRule(List.of(
+            new IncomeBelowRule(600000),
+            new IncomeBelowRule(300000)
+        ));
+
+        WhatIfResult result =
+            rule.accept(new WhatIfVisitor(boundTestApplicant(800000, 80.0)));
+
+        assertEquals(
+            WhatIfResult.Status.SUGGESTIONS_AVAILABLE,
+            result.getStatus()
+        );
+        assertEquals(1, result.getAlternatives().size());
+
+        List<SuggestedChange> plan = result.getAlternatives().get(0);
+
+        assertEquals(1, plan.size());
+        assertEquals("annualFamilyIncome", plan.get(0).getField());
+        assertEquals("Below 300000", plan.get(0).getRequiredValue());
+        assertEquals(300000.0, plan.get(0).getBound());
+        assertEquals(
+            SuggestedChange.Direction.BELOW,
+            plan.get(0).getDirection()
+        );
+    }
+
+    @Test
+    void shouldKeepStricterBoundRegardlessOfOrder() {
+
+        AndRule rule = new AndRule(List.of(
+            new IncomeBelowRule(300000),
+            new IncomeBelowRule(600000)
+        ));
+
+        WhatIfResult result =
+            rule.accept(new WhatIfVisitor(boundTestApplicant(800000, 80.0)));
+
+        assertEquals(
+            WhatIfResult.Status.SUGGESTIONS_AVAILABLE,
+            result.getStatus()
+        );
+        assertEquals(
+            "Below 300000",
+            result.getAlternatives().get(0).get(0).getRequiredValue()
+        );
+    }
+
+    @Test
+    void shouldKeepStricterLowerBoundForTwoMarksMinimums() {
+
+        AndRule rule = new AndRule(List.of(
+            new MinimumMarksRule(60.0),
+            new MinimumMarksRule(75.0)
+        ));
+
+        WhatIfResult result =
+            rule.accept(new WhatIfVisitor(boundTestApplicant(100000, 50.0)));
+
+        assertEquals(
+            WhatIfResult.Status.SUGGESTIONS_AVAILABLE,
+            result.getStatus()
+        );
+
+        List<SuggestedChange> plan = result.getAlternatives().get(0);
+
+        assertEquals(1, plan.size());
+        assertEquals(75.0, plan.get(0).getBound());
+        assertEquals(
+            SuggestedChange.Direction.AT_LEAST,
+            plan.get(0).getDirection()
+        );
+    }
+
+    @Test
+    void shouldNotDropAlternativesWhenBoundsAreMerged() {
+
+        // OR of two alternatives, ANDed with a stricter income limit.
+        AndRule rule = new AndRule(List.of(
+            new OrRule(List.of(
+                new IncomeBelowRule(600000),
+                new MinimumMarksRule(90.0)
+            )),
+            new IncomeBelowRule(300000)
+        ));
+
+        WhatIfResult result =
+            rule.accept(new WhatIfVisitor(boundTestApplicant(800000, 50.0)));
+
+        assertEquals(
+            WhatIfResult.Status.SUGGESTIONS_AVAILABLE,
+            result.getStatus()
+        );
+        assertEquals(2, result.getAlternatives().size());
+    }
+
+    @Test
+    void shouldReportImpossibleWhenLowerBoundMeetsUpperBound() {
+
+        // Needs income below 300000 AND income at least 600000.
+        AndRule rule = new AndRule(List.of(
+            new IncomeBelowRule(300000),
+            new NotRule(new IncomeBelowRule(600000))
+        ));
+
+        WhatIfResult result =
+            rule.accept(new WhatIfVisitor(boundTestApplicant(400000, 80.0)));
+
+        assertEquals(
+            WhatIfResult.Status.IMPOSSIBLE,
+            result.getStatus()
+        );
+    }
+
+    @Test
+    void shouldTreatSuggestionWithoutBoundAsNonNumeric() {
+
+        SuggestedChange a = new SuggestedChange(
+            "x", 1, "A", true, "a"
+        );
+
+        assertFalse(a.hasBound());
+        assertNull(a.getBound());
+        assertNull(a.getDirection());
+    }
+
+    @Test
+    void shouldRequireBoundAndDirectionTogether() {
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new SuggestedChange(
+                "x", 1, "A", true, "a", 5.0, null
+            )
+        );
     }
 }

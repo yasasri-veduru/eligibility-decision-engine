@@ -1,9 +1,12 @@
-
 package com.eligibility.config;
 
 import org.junit.jupiter.api.Test;
 
+import org.junit.jupiter.api.io.TempDir;
+
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -77,5 +80,45 @@ public class PolicyLoaderTest {
             IOException.class,
             () -> policyLoader.load("schemes/nonexistent.json")
         );
+    }
+
+    @Test
+    void shouldLoadPolicyFromFileSystemPath(@TempDir Path dir)
+            throws IOException {
+
+        Path file = dir.resolve("custom.json");
+
+        Files.writeString(file, """
+            {
+              "schemeName": "Custom",
+              "policyVersion": "9.9",
+              "rules": [
+                { "type": "MINIMUM_MARKS", "parameters": { "minimum": 40 } }
+              ]
+            }
+            """);
+
+        SchemePolicy policy = policyLoader.load(file.toString());
+
+        assertEquals("Custom", policy.getSchemeName());
+        assertEquals("9.9", policy.getPolicyVersion());
+    }
+
+    @Test
+    void shouldReportBothLocationsWhenPolicyIsNotFound(@TempDir Path dir) {
+
+        IOException e = assertThrows(
+            IOException.class,
+            () -> policyLoader.load(dir.resolve("missing.json").toString())
+        );
+
+        assertTrue(e.getMessage().contains("not found"));
+        assertTrue(e.getMessage().contains("classpath"));
+    }
+
+    @Test
+    void shouldRejectBlankPolicyPath() {
+
+        assertThrows(IOException.class, () -> policyLoader.load("  "));
     }
 }

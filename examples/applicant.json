@@ -1,0 +1,11 @@
+{
+  "name": "Rahul",
+  "applicantId": "APP001",
+  "age": 21,
+  "annualFamilyIncome": 800000,
+  "academicPercentage": 65.0,
+  "category": "GENERAL",
+  "institutionType": "GOVERNMENT",
+  "state": "Andhra Pradesh",
+  "course": "B.Tech"
+}

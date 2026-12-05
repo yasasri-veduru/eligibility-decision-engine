@@ -1,10 +1,11 @@
-
 package com.eligibility.rules;
 
 import com.eligibility.model.Applicant;
 
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 public class CategoryRule implements Rule {
@@ -26,9 +27,12 @@ public class CategoryRule implements Rule {
             );
         }
 
-        this.allowedCategories = allowedCategories.stream()
+        // Sorted so messages and what-if output are deterministic.
+        TreeSet<String> sorted = allowedCategories.stream()
             .map(category -> category.trim().toUpperCase(Locale.ROOT))
-            .collect(Collectors.toUnmodifiableSet());
+            .collect(Collectors.toCollection(TreeSet::new));
+
+        this.allowedCategories = Collections.unmodifiableSet(sorted);
     }
 
     @Override

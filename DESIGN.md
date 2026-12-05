@@ -78,11 +78,24 @@ This avoids a large conditional or switch statement whenever a new rule type is 
 
 ### 2.6 Visitor Pattern
 
-**Status:** Not currently implemented.
+**Status:** Implemented for What-if analysis.
 
-The Visitor pattern may be considered for future features such as What-if analysis, where different rule types require different analysis operations.
+Every rule exposes `accept(RuleVisitor<R>)`, which calls the matching `visit...` method on the visitor. `RuleVisitor` declares one method per rule type (income, marks, category, age, AND, OR, NOT, XOR, named) plus a `visitUnknown` default for rule types it does not know.
 
-It is intentionally deferred until there is a demonstrated need. Introducing it prematurely would increase complexity without providing a current benefit.
+`WhatIfVisitor` is the first visitor. Given an applicant and a desired outcome (pass or fail), it returns a `WhatIfResult` with a status and a list of alternative plans, where each plan is a list of `SuggestedChange` objects.
+
+- **AND** combines the plans of its children into plans that satisfy all of them.
+- **OR** offers each child's plans as separate alternatives.
+- **NOT** asks its child for the opposite outcome.
+- **XOR** tries each choice of which single child should pass.
+
+**Merging numeric suggestions.** A `SuggestedChange` for income or marks stores a numeric bound and a direction (`AT_LEAST` or `BELOW`). When two suggestions concern the same field and direction, the stricter bound is kept. A lower and an upper bound on the same field are compatible only if some value satisfies both (lower < upper); otherwise that combination is dropped, and if no combination remains the result is `IMPOSSIBLE`. Comparing formatted strings, as an earlier version did, wrongly reported conflicts for rules that were compatible.
+
+**Why a visitor.** What-if needs different behaviour for each rule type but is not part of evaluating a rule. A visitor keeps that logic in one class and leaves the rule classes unchanged, and further analyses can be added the same way.
+
+**Alternative rejected:** Adding a `suggestChanges` method to every rule, which would mix analysis into the evaluation classes, or using `instanceof` checks in one large method, which fails silently when a new rule type is added.
+
+**Trade-off:** Adding a new rule type means adding a method to `RuleVisitor`. Rule types that are not supported get `visitUnknown`, which `WhatIfVisitor` answers with `NEEDS_REVIEW`.
 
 ## 3. Configuration and Validation
 
@@ -140,11 +153,11 @@ The current implementation is a prototype and has several areas for improvement:
 
 1. Additional decision strategies, including threshold-based strategies.
 2. More complete handling of missing applicant information and manual review.
-3. External applicant input instead of hardcoded sample data.
+3. Applicant input is limited to one JSON file per run, with every field required; batch input and a service interface are not implemented.
 4. A more unified evaluation and audit model.
 5. Improved applicant modelling through immutability, builders, and enums.
 6. Better support for policy version management and historical decision reproduction.
-7. What-if analysis to explain possible ways an applicant could satisfy a policy.
+7. What-if analysis currently suggests thresholds for income and marks only. Age and category are treated as fixed, plans are not ranked or costed, and the analysis assumes the all-must-pass strategy.
 
 These improvements can be introduced incrementally without discarding the existing architecture.
 
@@ -160,6 +173,8 @@ Tests cover:
 - Decision strategies.
 - Audit-log generation.
 - End-to-end policy evaluation.
+- What-if analysis, including numeric bound merging.
+- Command-line argument handling, exit codes and applicant file loading.
 
 The Maven Wrapper can be used to run the test suite:
 

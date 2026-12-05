@@ -27,6 +27,8 @@ Policy administrators can modify supported eligibility criteria through JSON con
 - Ordered, hierarchical audit logs containing rule names, outcomes, execution order and nesting depth.
 - Policy version tracking.
 - Policy linting to detect potentially invalid or redundant conditions.
+- What-if analysis, built on the Visitor pattern, that suggests profile changes an applicant could make to satisfy a policy.
+- Command-line input: any policy file and any applicant JSON file, with meaningful exit codes.
 - Strict validation of rule parameters.
 - Registry-based rule creation, allowing additional rule types to be registered.
 - Unit and integration testing with JUnit 5.
@@ -183,6 +185,57 @@ classDiagram
     AllMustPassStrategy ..|> DecisionStrategy : implements
 ```
 
+#### 3. What-if Visitor
+
+This diagram shows how What-if analysis is added without changing the rule classes. Each rule accepts a `RuleVisitor` and calls the matching `visit...` method. `WhatIfVisitor` implements the visitor and returns a `WhatIfResult` containing alternative plans made of `SuggestedChange` objects.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class Rule {
+        <<interface>>
+        +accept(RuleVisitor) R
+    }
+
+    class RuleVisitor~R~ {
+        <<interface>>
+        +visitIncomeBelow(IncomeBelowRule) R
+        +visitMinimumMarks(MinimumMarksRule) R
+        +visitCategory(CategoryRule) R
+        +visitAgeBetween(AgeBetweenRule) R
+        +visitAnd(AndRule) R
+        +visitOr(OrRule) R
+        +visitNot(NotRule) R
+        +visitXor(XorRule) R
+        +visitNamed(NamedRule) R
+        +visitUnknown(Rule) R
+    }
+
+    class WhatIfVisitor {
+        -Applicant applicant
+        -boolean desiredPass
+    }
+
+    class WhatIfResult {
+        +Status status
+        +List~List~SuggestedChange~~ alternatives
+        +String explanation
+    }
+
+    class SuggestedChange {
+        +String field
+        +Double bound
+        +Direction direction
+        +boolean changeable
+    }
+
+    Rule ..> RuleVisitor : accept()
+    RuleVisitor <|.. WhatIfVisitor : R = WhatIfResult
+    WhatIfVisitor ..> WhatIfResult : returns
+    WhatIfResult o-- "0..*" SuggestedChange : plans
+```
+
 ## Design Patterns
 
 | Pattern | Application |
@@ -193,6 +246,7 @@ classDiagram
 | Factory | Creates rule objects from configuration |
 | Registry | Maps configuration rule types to rule creators |
 | Decorator | Adds policy-level names to rules |
+| Visitor | Adds What-if analysis over every rule type without modifying the rule classes |
 
 ## Project Structure
 
@@ -202,12 +256,15 @@ eligibility-decision-engine/
 ├── src/
 │   ├── main/
 │   │   ├── java/com/eligibility/
-│   │   │   ├── config/
+│   │   │   ├── config/               (policy and applicant loading, validation, linting)
 │   │   │   ├── engine/
 │   │   │   ├── factory/
 │   │   │   ├── model/
 │   │   │   ├── rules/
-│   │   │   └── Main.java
+│   │   │   ├── Main.java             (command-line entry point)
+│   │   │   ├── SuggestedChange.java  (What-if)
+│   │   │   ├── WhatIfResult.java     (What-if)
+│   │   │   └── WhatIfVisitor.java    (What-if)
 │   │   │
 │   │   └── resources/
 │   │       └── schemes/
@@ -223,6 +280,9 @@ eligibility-decision-engine/
 │           ├── model/
 │           └── rules
 │   
+│
+├── examples/
+│   └── applicant.json            (sample applicant for --applicant)
 │
 ├── pom.xml
 ├── mvnw
@@ -408,11 +468,11 @@ Nested policies produce an indented audit tree. Running the relaxed scheme (`OR`
 
 ```text
 [1] [FAIL] OR
-  None satisfied: Annual family income INR 800000 is not below the limit of INR 600000; Category GENERAL is not among the permitted categories: [ST, SC]
+  None satisfied: Annual family income INR 800000 is not below the limit of INR 600000; Category GENERAL is not among the permitted categories: [SC, ST]
   [2] [FAIL] INCOME_BELOW
     Annual family income INR 800000 is not below the limit of INR 600000
   [3] [FAIL] CATEGORY
-    Category GENERAL is not among the permitted categories: [ST, SC]
+    Category GENERAL is not among the permitted categories: [SC, ST]
 [4] [FAIL] MINIMUM_MARKS
   Academic percentage 65.0% is below the required 75.0%
 ```
@@ -470,7 +530,60 @@ Run the relaxed scholarship:
 ./mvnw exec:java "-Dexec.mainClass=com.eligibility.Main" "-Dexec.args=schemes/relaxed-scholarship.json"
 ```
 
-The application uses the default merit scholarship when no scheme path is provided.
+The application uses the default merit scholarship and a built-in sample applicant when no arguments are provided.
+
+### Command-Line Options
+
+```text
+Main [<policy.json>] [--applicant <applicant.json>] [--what-if]
+```
+
+| Argument | Description |
+|---|---|
+| `<policy.json>` | Policy to evaluate. Looked up as a file path first, then on the classpath (for bundled policies such as `schemes/merit-scholarship.json`). Defaults to the merit scholarship. |
+| `--applicant <file>` | Reads the applicant from a JSON file instead of using the built-in sample. |
+| `--what-if` | After the report, prints suggested profile changes that would satisfy the policy. |
+
+**Exit codes**
+
+| Code | Meaning |
+|---|---|
+| 0 | Evaluation completed. A `NOT_ELIGIBLE` decision is still a successful run. |
+| 1 | Policy error: file not found, invalid policy, or policy lint errors. |
+| 2 | Usage or applicant input error: unknown option, missing value, or an invalid applicant file. |
+
+### Applicant File
+
+An applicant is described by one JSON file (see `examples/applicant.json`):
+
+```json
+{
+  "name": "Rahul",
+  "applicantId": "APP001",
+  "age": 21,
+  "annualFamilyIncome": 800000,
+  "academicPercentage": 65.0,
+  "category": "GENERAL",
+  "institutionType": "GOVERNMENT",
+  "state": "Andhra Pradesh",
+  "course": "B.Tech"
+}
+```
+
+All fields are required. Unknown fields and fractional values for whole-number fields are rejected, and the `Applicant` constructor validates ranges (for example, age cannot be negative and the percentage must be between 0 and 100).
+
+Run with your own policy and applicant:
+
+```bash
+./mvnw exec:java "-Dexec.mainClass=com.eligibility.Main" "-Dexec.args=path/to/policy.json --applicant examples/applicant.json --what-if"
+```
+
+To try other cases, copy `examples/applicant.json` and change a few values:
+
+| Case | Change | Expected result |
+|---|---|---|
+| SC applicant under the relaxed policy | `"category": "SC"`, `"annualFamilyIncome": 900000`, `"academicPercentage": 82.0` | Eligible under `schemes/relaxed-scholarship.json` (category satisfies the OR), not eligible under the merit scheme (income) |
+| Blocked by age | `"age": 17` | Not eligible under the merit scheme (age must be 18 to 25) |
 
 ### Policy Lint Demo
 
@@ -494,6 +607,50 @@ POLICY LINT RESULTS
 Policy contains errors. Eligibility evaluation stopped.
 ```
 
+## What-if Analysis
+
+Add `--what-if` to see what an applicant could change to satisfy the policy. For the sample applicant (income ₹8,00,000, 65%, age 21) under the merit scholarship:
+
+```text
+================================
+       WHAT-IF ANALYSIS
+================================
+Status: SUGGESTIONS_AVAILABLE
+Explanation: All AND conditions can be satisfied using the suggested changes.
+
+Alternative Plan 1
+--------------------------------
+Field: annualFamilyIncome
+Current value: 800000
+Required value: Below 600000
+Changeable: true
+Explanation: Reduce annual family income below 600000
+
+Field: academicPercentage
+Current value: 65.0
+Required value: At least 75.0
+Changeable: true
+Explanation: Increase academic percentage to at least 75.0
+
+================================
+```
+
+How it works:
+
+- The analysis walks the rule tree with `WhatIfVisitor`. AND combines the plans of its children, OR offers each child as an alternative plan, and NOT and XOR flip or split the target outcome.
+- Numeric suggestions carry a bound and a direction. When several rules constrain the same field, the stricter bound is kept: `AND(income below 600000, income below 300000)` suggests income below 300000. If a lower and an upper bound cannot both hold, the result is `IMPOSSIBLE`.
+- Possible statuses: `ALREADY_SATISFIED`, `SUGGESTIONS_AVAILABLE`, `IMPOSSIBLE` and `NEEDS_REVIEW`.
+- Age and category are reported as not changeable, so a policy that fails only on those gives `IMPOSSIBLE`.
+
+## Known Limitations
+
+- What-if suggests only changes to annual family income and academic percentage. Age and category are treated as fixed.
+- Suggestions are thresholds, not minimal or costed changes. "Below 600000" means any value under the limit; plans are not ranked.
+- What-if treats the top-level policy rules as an AND, which matches the current `AllMustPassStrategy`. It does not model other decision strategies.
+- Rule types without a visitor method (for example, custom rules registered by a developer) produce `NEEDS_REVIEW` instead of suggestions.
+- The command line evaluates one applicant per run, and the applicant file requires every field.
+- Policies are plain JSON files: there is no policy storage service, change history or REST API.
+
 ## Testing
 
 The project includes unit and integration tests covering:
@@ -511,6 +668,9 @@ The project includes unit and integration tests covering:
 - Contextual failure explanations.
 - Exact audit-log order and nesting depth for composite rules built through the factory.
 - Policy linting and strict parameter validation.
+- What-if analysis, including merging of numeric bounds on the same field.
+- Command-line behaviour: argument parsing, exit codes, policy file paths and applicant files.
+- Applicant file loading and validation.
 
 Run the complete test suite using:
 
@@ -525,4 +685,4 @@ Run the complete test suite using:
 - Policy administration interface.
 - Additional configurable rule types.
 - Policy change history and comparison.
-- What-if evaluation mode.
+- Ranked and costed What-if suggestions.

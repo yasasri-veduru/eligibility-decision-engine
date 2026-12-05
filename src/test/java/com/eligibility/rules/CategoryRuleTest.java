@@ -93,4 +93,14 @@ void shouldProtectAllowedCategoriesFromExternalModification() {
 
     assertFalse(rule.evaluate(createApplicant("OBC")));
 }
+@Test
+void shouldListCategoriesInSortedOrderInMessages() {
+    CategoryRule rule = new CategoryRule(Set.of("ST", "SC", "OBC"));
+
+    assertTrue(rule.getFailureMessage().endsWith("[OBC, SC, ST]"));
+    assertEquals(
+        java.util.List.of("OBC", "SC", "ST"),
+        java.util.List.copyOf(rule.getAllowedCategories())
+    );
+}
 }

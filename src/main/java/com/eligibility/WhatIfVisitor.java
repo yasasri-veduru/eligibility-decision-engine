@@ -1,4 +1,3 @@
-
 package com.eligibility;
 
 import com.eligibility.model.Applicant;
@@ -61,7 +60,11 @@ public class WhatIfVisitor implements RuleVisitor<WhatIfResult> {
             currentIncome,
             requiredValue,
             true,
-            explanation
+            explanation,
+            (double) incomeLimit,
+            desiredPass
+                ? SuggestedChange.Direction.BELOW
+                : SuggestedChange.Direction.AT_LEAST
         );
 
         return new WhatIfResult(
@@ -103,7 +106,11 @@ public class WhatIfVisitor implements RuleVisitor<WhatIfResult> {
             currentMarks,
             requiredValue,
             true,
-            explanation
+            explanation,
+            minimumMarks,
+            desiredPass
+                ? SuggestedChange.Direction.AT_LEAST
+                : SuggestedChange.Direction.BELOW
         );
 
         return new WhatIfResult(
@@ -616,6 +623,13 @@ public class WhatIfVisitor implements RuleVisitor<WhatIfResult> {
                 + rule.getRuleName()
         );
     }
+
+    /**
+     * Combines two partial plans into one, or returns null when they
+     * cannot both hold. Numeric bounds on the same field are merged by
+     * keeping the stricter bound; a lower and an upper bound on the same
+     * field conflict only when no value can satisfy both.
+     */
     private List<SuggestedChange> mergeSuggestions(
             List<SuggestedChange> existing,
             List<SuggestedChange> additions) {
@@ -625,29 +639,92 @@ public class WhatIfVisitor implements RuleVisitor<WhatIfResult> {
 
         for (SuggestedChange addition : additions) {
 
-            boolean alreadyPresent = false;
+            if (!mergeOne(merged, addition)) {
+                return null;
+            }
+        }
+
+        return merged;
+    }
+
+    private boolean mergeOne(
+            List<SuggestedChange> merged,
+            SuggestedChange addition) {
+
+        if (!addition.hasBound()) {
 
             for (SuggestedChange current : merged) {
 
                 if (current.getField().equals(addition.getField())) {
 
-                    if (Objects.equals(
-                            current.getRequiredValue(),
-                            addition.getRequiredValue())) {
-
-                        alreadyPresent = true;
-                        break;
-                    }
-
-                    return null;
+                    // Non-numeric suggestions must agree exactly.
+                    return Objects.equals(
+                        current.getRequiredValue(),
+                        addition.getRequiredValue()
+                    );
                 }
             }
 
-            if (!alreadyPresent) {
-                merged.add(addition);
+            merged.add(addition);
+            return true;
+        }
+
+        int sameDirectionIndex = -1;
+
+        for (int i = 0; i < merged.size(); i++) {
+
+            SuggestedChange current = merged.get(i);
+
+            if (!current.getField().equals(addition.getField())) {
+                continue;
+            }
+
+            if (!current.hasBound()) {
+                // A numeric bound cannot be combined with a non-numeric one.
+                return false;
+            }
+
+            if (current.getDirection() == addition.getDirection()) {
+                sameDirectionIndex = i;
             }
         }
 
-        return merged;
+        // Keep the stricter of two bounds in the same direction.
+        SuggestedChange effective = addition;
+
+        if (sameDirectionIndex >= 0
+                && !addition.isStricterThan(merged.get(sameDirectionIndex))) {
+            effective = merged.get(sameDirectionIndex);
+        }
+
+        // A lower and an upper bound must leave room for a value:
+        // lower <= value < upper, so lower must be < upper.
+        for (SuggestedChange current : merged) {
+
+            if (!current.getField().equals(effective.getField())
+                    || !current.hasBound()
+                    || current.getDirection() == effective.getDirection()) {
+                continue;
+            }
+
+            SuggestedChange lower =
+                effective.getDirection() == SuggestedChange.Direction.AT_LEAST
+                    ? effective : current;
+
+            SuggestedChange upper =
+                lower == effective ? current : effective;
+
+            if (lower.getBound() >= upper.getBound()) {
+                return false;
+            }
+        }
+
+        if (sameDirectionIndex >= 0) {
+            merged.set(sameDirectionIndex, effective);
+        } else {
+            merged.add(effective);
+        }
+
+        return true;
     }
 }

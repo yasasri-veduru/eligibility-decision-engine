@@ -1,6 +1,6 @@
-
 package com.eligibility;
 
+import com.eligibility.config.ApplicantLoader;
 import com.eligibility.config.PolicyLintFinding;
 import com.eligibility.config.PolicyLintSeverity;
 import com.eligibility.config.PolicyLinter;
@@ -20,7 +20,7 @@ import com.eligibility.rules.Rule;
 import com.eligibility.rules.RuleOutcome;
 
 import java.io.IOException;
-import java.util.Arrays;
+import java.io.PrintStream;
 import java.util.List;
 
 public class Main {
@@ -28,15 +28,76 @@ public class Main {
     private static final String DEFAULT_POLICY =
         "schemes/merit-scholarship.json";
 
+    static final int EXIT_OK = 0;
+    static final int EXIT_POLICY_ERROR = 1;
+    static final int EXIT_USAGE_ERROR = 2;
+
+    private static final String USAGE =
+        "Usage: Main [<policy.json>] [--applicant <applicant.json>] [--what-if]";
+
     public static void main(String[] args) {
+        System.exit(run(args, System.out, System.err));
+    }
 
-        boolean whatIfMode =
-            Arrays.asList(args).contains("--what-if");
+    /**
+     * Runs the CLI and returns the exit code:
+     * 0 success, 1 policy error (missing, invalid or failing lint),
+     * 2 usage or applicant input error.
+     */
+    static int run(String[] args, PrintStream out, PrintStream err) {
 
-        String policyPath = Arrays.stream(args)
-            .filter(arg -> !arg.startsWith("--") && !arg.isBlank())
-            .findFirst()
-            .orElse(DEFAULT_POLICY);
+        boolean whatIfMode = false;
+        String policyPath = null;
+        String applicantPath = null;
+
+        for (int i = 0; i < args.length; i++) {
+
+            String arg = args[i];
+
+            if (arg.equals("--what-if")) {
+                whatIfMode = true;
+
+            } else if (arg.equals("--applicant")) {
+
+                if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
+                    return usageError(err, "--applicant requires a file path");
+                }
+
+                applicantPath = args[++i];
+
+            } else if (arg.startsWith("--")) {
+                return usageError(err, "Unknown option: " + arg);
+
+            } else if (arg.isBlank()) {
+                continue;
+
+            } else if (policyPath != null) {
+                return usageError(err, "Unexpected extra argument: " + arg);
+
+            } else {
+                policyPath = arg;
+            }
+        }
+
+        if (policyPath == null) {
+            policyPath = DEFAULT_POLICY;
+        }
+
+        Applicant applicant;
+
+        try {
+            applicant = applicantPath == null
+                ? defaultApplicant()
+                : new com.eligibility.config.ApplicantLoader().load(applicantPath);
+
+        } catch (IOException e) {
+            err.println("Unable to load applicant: " + e.getMessage());
+            return EXIT_USAGE_ERROR;
+
+        } catch (IllegalArgumentException e) {
+            err.println("Invalid applicant data: " + e.getMessage());
+            return EXIT_USAGE_ERROR;
+        }
 
         try {
             PolicyLoader policyLoader = new PolicyLoader();
@@ -51,9 +112,9 @@ public class Main {
 
             if (!findings.isEmpty()) {
 
-                System.out.println("--------------------------------");
-                System.out.println("POLICY LINT RESULTS");
-                System.out.println("--------------------------------");
+                out.println("--------------------------------");
+                out.println("POLICY LINT RESULTS");
+                out.println("--------------------------------");
 
                 for (PolicyLintFinding finding : findings) {
 
@@ -62,18 +123,18 @@ public class Main {
                             ? "[ERROR]"
                             : "[WARNING]";
 
-                    System.out.println(
+                    out.println(
                         severity + " " + finding.ruleType()
                     );
 
-                    System.out.println("  " + finding.message());
+                    out.println("  " + finding.message());
                 }
 
-                System.out.println("--------------------------------");
+                out.println("--------------------------------");
 
             } else {
 
-                System.out.println(
+                out.println(
                     "Policy linting passed. No findings."
                 );
             }
@@ -86,11 +147,11 @@ public class Main {
 
             if (hasErrors) {
 
-                System.err.println(
+                err.println(
                     "Policy contains errors. Eligibility evaluation stopped."
                 );
 
-                return;
+                return EXIT_POLICY_ERROR;
             }
 
             RuleFactory ruleFactory = new RuleFactory();
@@ -99,18 +160,6 @@ public class Main {
                 new PolicyRuleBuilder(ruleFactory);
 
             var rules = ruleBuilder.buildRules(policy);
-
-            Applicant applicant = new Applicant(
-                "Rahul",
-                "APP001",
-                21,
-                800000,
-                65.0,
-                "GENERAL",
-                "GOVERNMENT",
-                "Andhra Pradesh",
-                "B.Tech"
-            );
 
             DecisionStrategy strategy = new AllMustPassStrategy();
 
@@ -129,23 +178,23 @@ public class Main {
             );
 
             // Print eligibility report.
-            System.out.println("================================");
-            System.out.println("     ELIGIBILITY REPORT");
-            System.out.println("================================");
+            out.println("================================");
+            out.println("     ELIGIBILITY REPORT");
+            out.println("================================");
 
-            System.out.println("Scheme: " + policy.getSchemeName());
-            System.out.println(
+            out.println("Scheme: " + policy.getSchemeName());
+            out.println(
                 "Policy Version: " + decision.getPolicyVersion()
             );
-            System.out.println("Applicant: " + applicant.getName());
-            System.out.println(
+            out.println("Applicant: " + applicant.getName());
+            out.println(
                 "Applicant ID: " + applicant.getApplicantId()
             );
 
             // Print audit log.
-            System.out.println("--------------------------------");
-            System.out.println("AUDIT LOG");
-            System.out.println("--------------------------------");
+            out.println("--------------------------------");
+            out.println("AUDIT LOG");
+            out.println("--------------------------------");
 
             for (RuleResult result : evaluationResult.getAuditLog()) {
 
@@ -159,59 +208,87 @@ public class Main {
                             ? "[FAIL]"
                             : "[REVIEW]";
 
-                System.out.println(
+                out.println(
                     indentation
                     + "[" + result.getExecutionOrder() + "] "
                     + status + " "
                     + result.getRuleName()
                 );
 
-                System.out.println(
+                out.println(
                     indentation + "  " + result.getMessage()
                 );
             }
 
             // Print final decision and reasons.
-            System.out.println("--------------------------------");
-            System.out.println(
+            out.println("--------------------------------");
+            out.println(
                 "Final Decision: " + decision.getStatus()
             );
 
-            System.out.println("Reasons:");
+            out.println("Reasons:");
 
             for (String reason : decision.getReasons()) {
-                System.out.println("- " + reason);
+                out.println("- " + reason);
             }
 
-            System.out.println("================================");
+            out.println("================================");
 
             // Run What-if analysis only when explicitly requested.
             if (whatIfMode) {
-                runWhatIfAnalysis(applicant, rules);
+                runWhatIfAnalysis(applicant, rules, out);
             }
+
+            return EXIT_OK;
 
         } catch (IOException e) {
 
-            System.err.println(
+            err.println(
                 "Unable to load policy: " + e.getMessage()
             );
 
+            return EXIT_POLICY_ERROR;
+
         } catch (IllegalArgumentException e) {
 
-            System.err.println(
-                "Invalid policy or applicant data: " + e.getMessage()
+            err.println(
+                "Invalid policy: " + e.getMessage()
             );
+
+            return EXIT_POLICY_ERROR;
         }
+    }
+
+    private static int usageError(PrintStream err, String message) {
+        err.println(message);
+        err.println(USAGE);
+        return EXIT_USAGE_ERROR;
+    }
+
+    // Built-in sample used when --applicant is not given.
+    private static Applicant defaultApplicant() {
+        return new Applicant(
+            "Rahul",
+            "APP001",
+            21,
+            800000,
+            65.0,
+            "GENERAL",
+            "GOVERNMENT",
+            "Andhra Pradesh",
+            "B.Tech"
+        );
     }
 
     private static void runWhatIfAnalysis(
             Applicant applicant,
-            List<Rule> rules) {
+            List<Rule> rules,
+            PrintStream out) {
 
-        System.out.println();
-        System.out.println("================================");
-        System.out.println("       WHAT-IF ANALYSIS");
-        System.out.println("================================");
+        out.println();
+        out.println("================================");
+        out.println("       WHAT-IF ANALYSIS");
+        out.println("================================");
 
         // All top-level policy rules must pass.
         Rule overallRule = new AndRule(rules);
@@ -222,8 +299,8 @@ public class Main {
         WhatIfResult result =
             overallRule.accept(visitor);
 
-        System.out.println("Status: " + result.getStatus());
-        System.out.println(
+        out.println("Status: " + result.getStatus());
+        out.println(
             "Explanation: " + result.getExplanation()
         );
 
@@ -231,7 +308,7 @@ public class Main {
 
             case ALREADY_SATISFIED:
 
-                System.out.println(
+                out.println(
                     "The applicant already satisfies all policy conditions."
                 );
 
@@ -244,46 +321,46 @@ public class Main {
                 for (List<SuggestedChange> plan :
                         result.getAlternatives()) {
 
-                    System.out.println();
-                    System.out.println(
+                    out.println();
+                    out.println(
                         "Alternative Plan " + planNumber++
                     );
 
-                    System.out.println("--------------------------------");
+                    out.println("--------------------------------");
 
                     if (plan.isEmpty()) {
 
-                        System.out.println("No changes required.");
+                        out.println("No changes required.");
                         continue;
                     }
 
                     for (SuggestedChange change : plan) {
 
-                        System.out.println(
+                        out.println(
                             "Field: " + change.getField()
                         );
 
-                        System.out.println(
+                        out.println(
                             "Current value: "
                             + change.getCurrentValue()
                         );
 
-                        System.out.println(
+                        out.println(
                             "Required value: "
                             + change.getRequiredValue()
                         );
 
-                        System.out.println(
+                        out.println(
                             "Changeable: "
                             + change.isChangeable()
                         );
 
-                        System.out.println(
+                        out.println(
                             "Explanation: "
                             + change.getExplanation()
                         );
 
-                        System.out.println();
+                        out.println();
                     }
                 }
 
@@ -291,7 +368,7 @@ public class Main {
 
             case IMPOSSIBLE:
 
-                System.out.println(
+                out.println(
                     "The requested eligibility outcome cannot be achieved "
                     + "through the currently supported profile changes."
                 );
@@ -300,7 +377,7 @@ public class Main {
 
             case NEEDS_REVIEW:
 
-                System.out.println(
+                out.println(
                     "Manual verification is required before reliable "
                     + "suggestions can be generated."
                 );
@@ -309,11 +386,11 @@ public class Main {
 
             default:
 
-                System.out.println(
+                out.println(
                     "Unexpected What-if result."
                 );
         }
 
-        System.out.println("================================");
+        out.println("================================");
     }
 }
