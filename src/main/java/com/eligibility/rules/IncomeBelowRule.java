@@ -4,6 +4,7 @@ package com.eligibility.rules;
 import com.eligibility.model.Applicant;
 
 public class IncomeBelowRule implements Rule {
+    
 
     private final long incomeLimit;
 
@@ -49,4 +50,17 @@ public class IncomeBelowRule implements Rule {
             + " is not below the limit of INR "
             + incomeLimit;
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitIncomeBelow(this);
+}
+public long getIncomeLimit() {
+    return incomeLimit;
+}
 }

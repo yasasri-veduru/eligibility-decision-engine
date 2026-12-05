@@ -182,4 +182,17 @@ public class AndRule implements Rule {
     public String getSuccessMessage() {
         return "All " + rules.size() + " conditions satisfied.";
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitAnd(this);
+}
+public List<Rule> getRules() {
+    return rules;
+}
 }

@@ -102,4 +102,21 @@ public class NamedRule implements Rule {
             traces
         );
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitNamed(this);
+}
+public String getName() {
+    return name;
+}
+
+public Rule getDelegate() {
+    return delegate;
+}
 }

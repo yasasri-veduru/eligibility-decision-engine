@@ -51,4 +51,17 @@ public class MinimumMarksRule implements Rule {
             + "% is below the required "
             + minimumPercentage + "%";
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitMinimumMarks(this);
+}
+public double getMinimumPercentage() {
+    return minimumPercentage;
+}
 }

@@ -151,4 +151,17 @@ public class NotRule implements Rule {
     public String getSuccessMessage() {
         return "Negated condition satisfied.";
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitNot(this);
+}
+public Rule getRule() {
+    return rule;
+}
 }

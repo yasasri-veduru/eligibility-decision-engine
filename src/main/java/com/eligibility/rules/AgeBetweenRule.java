@@ -60,4 +60,21 @@ public class AgeBetweenRule implements Rule {
             + " is outside the allowed range "
             + minimumAge + "-" + maximumAge;
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitAgeBetween(this);
+}
+public int getMinimumAge() {
+    return minimumAge;
+}
+
+public int getMaximumAge() {
+    return maximumAge;
+}
 }

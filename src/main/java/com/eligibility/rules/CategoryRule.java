@@ -71,4 +71,17 @@ public class CategoryRule implements Rule {
             + " is not among the permitted categories: "
             + allowedCategories;
     }
+    @Override
+public <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitCategory(this);
+}
+public Set<String> getAllowedCategories() {
+    return allowedCategories;
+}
 }

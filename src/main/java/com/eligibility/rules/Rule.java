@@ -61,4 +61,13 @@ public interface Rule {
             List.of(trace)
         );
     }
+    default <R> R accept(RuleVisitor<R> visitor) {
+    if (visitor == null) {
+        throw new IllegalArgumentException(
+            "Rule visitor cannot be null"
+        );
+    }
+
+    return visitor.visitUnknown(this);
+}
 }
